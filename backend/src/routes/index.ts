@@ -5,5 +5,5 @@ import analyzeRoutes from "../module/analyze/analyze.routes.js";
 const router = Router();
 
 router.use("/health", healthRoutes);
-router.use("/analyze", analyzeRoutes)
+router.use("/analyze", analyzeRoutes);
 export default router;

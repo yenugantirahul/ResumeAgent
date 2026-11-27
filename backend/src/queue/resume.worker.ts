@@ -3,15 +3,18 @@ import { redisConnection } from "./redis.js";
 import { createSupabaseAdmin } from "../config/supabase.js";
 import { PDFParse } from "pdf-parse";
 import { resumeGraph } from "../graph/resume.graph.js";
-
-interface ResumeJobPayload {
-  resumeId: number;
-  filePath: string;
-  jobDescription: string;
-}
+import {
+  resumeJobPayloadSchema,
+  type ResumeJobPayload,
+} from "../module/analyze/analyze.schema.js";
+import {
+  analysisResultSchema,
+  graphInputSchema,
+  resumeTextSchema,
+} from "../validation/agent.schemas.js";
 
 async function processResumeJob(job: Job<ResumeJobPayload>): Promise<void> {
-  const { resumeId, filePath, jobDescription } = job.data;
+  const { resumeId, filePath, jobDescription } = resumeJobPayloadSchema.parse(job.data);
   const supabase = createSupabaseAdmin();
 
   console.log(`[worker] Processing job ${job.id} | resumeId=${resumeId}`);
@@ -31,17 +34,18 @@ async function processResumeJob(job: Job<ResumeJobPayload>): Promise<void> {
   const parsed = await parser.getText();
 
   // Clean and cap at 4000 chars (fewer tokens = faster LLM)
-  const resumeText = parsed.text
+  const resumeText = resumeTextSchema.parse(parsed.text
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim()
-    .slice(0, 4000);
+    .slice(0, 4000));
 
   console.log(`[worker] PDF parsed | chars=${resumeText.length}`);
 
   // ── Step 3: Run LangGraph AI pipeline ──────────────────────────────────────
-  const result = await resumeGraph.invoke({ resumeText, jobDescription });
-  const analysis = result.analysisResult;
+  const graphInput = graphInputSchema.parse({ resumeText, jobDescription });
+  const result = await resumeGraph.invoke(graphInput);
+  const analysis = analysisResultSchema.parse(result.analysisResult);
 
   console.log(`[worker] Analysis complete | overallScore=${analysis.overallScore}`);
 

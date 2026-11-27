@@ -1,15 +1,15 @@
-﻿"use client";
+"use client";
 
-import { useParams } from "next/navigation";
-import { useAuth } from "@clerk/nextjs";
-import { useEffect, useState } from "react";
 import { api, getApiErrorMessage, isApiNotFound } from "@/lib/axios";
+import { useAuth } from "@clerk/nextjs";
 import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
 type ResumeDetail = {
   id: number;
   file_name: string;
-  status: "PENDING" | "COMPLETED";
+  status: "PENDING" | "COMPLETED" | "FAILED";
   overall_score?: number;
   overallScore?: number;
   skill_score?: number;
@@ -38,38 +38,31 @@ export default function ResumeDetailPage() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
 
-    async function load() {
+    async function loadReport() {
       try {
         const token = await getToken();
-        const res = await api.get(`/analyze/${resumeid}`, {
+        const response = await api.get(`/analyze/${resumeid}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
 
         if (cancelled) return;
-
-        setResume(res.data);
+        setResume(response.data);
         setNotFound(false);
         setErrorMessage(null);
 
-        if (res.data.status === "PENDING") {
-          timer = setTimeout(load, 3000);
+        if (response.data.status === "PENDING") {
+          timer = setTimeout(loadReport, 3000);
         }
       } catch (error: unknown) {
         if (cancelled) return;
-
-        if (isApiNotFound(error)) {
-          setNotFound(true);
-        } else {
-          setErrorMessage(getApiErrorMessage(error, "Failed to load this report."));
-        }
+        if (isApiNotFound(error)) setNotFound(true);
+        else setErrorMessage(getApiErrorMessage(error, "Could not load this report."));
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
 
-    if (resumeid) {
-      load();
-    }
+    if (resumeid) void loadReport();
 
     return () => {
       cancelled = true;
@@ -79,39 +72,55 @@ export default function ResumeDetailPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-4xl px-6 py-16 text-center text-muted-foreground">
-        <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
-        Loading report...
+      <main className="content-container grid flex-1 place-items-center py-16">
+        <div className="text-center" aria-live="polite">
+          <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          <p className="mt-4 text-muted-foreground">Loading report...</p>
+        </div>
       </main>
     );
   }
 
   if (notFound || !resume) {
     return (
-      <main className="mx-auto max-w-4xl px-6 py-16 text-center">
-        <p className="text-muted-foreground">
-          {notFound ? "Resume report not found." : errorMessage}
-        </p>
-        <Link href="/dashboard" className="mt-4 inline-block text-sm underline">
-          Back to dashboard
-        </Link>
+      <main className="content-container grid flex-1 place-items-center py-16">
+        <section className="surface w-full p-8 text-center">
+          <h1 className="text-xl font-semibold">Report unavailable</h1>
+          <p className="mt-2 text-muted-foreground">
+            {notFound ? "We could not find this resume report." : errorMessage}
+          </p>
+          <Link href="/dashboard" className="button-secondary mt-6">Back to dashboard</Link>
+        </section>
       </main>
     );
   }
 
   if (resume.status === "PENDING") {
     return (
-      <main className="mx-auto max-w-4xl px-6 py-16 text-center space-y-4">
-        <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-yellow-500 border-t-transparent" />
-        <p className="text-xl font-semibold">AI Analysis in progress...</p>
-        <p className="text-sm text-muted-foreground max-w-md mx-auto">
-          Our background BullMQ worker is analyzing your resume with Gemini AI. This page will automatically update in a few seconds.
-        </p>
-        <div className="pt-4">
-          <Link href="/dashboard" className="rounded-lg border px-4 py-2 text-sm hover:bg-muted">
-            Back to dashboard
-          </Link>
-        </div>
+      <main className="content-container grid flex-1 place-items-center py-16">
+        <section className="surface w-full px-6 py-10 text-center sm:px-10" aria-live="polite">
+          <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          <h1 className="mt-5 text-2xl font-semibold">Your report is being prepared</h1>
+          <p className="mx-auto mt-2 max-w-md leading-7 text-muted-foreground">
+            This page refreshes automatically. You can also return to the dashboard and check later.
+          </p>
+          <Link href="/dashboard" className="button-secondary mt-6">Back to dashboard</Link>
+        </section>
+      </main>
+    );
+  }
+
+  if (resume.status === "FAILED") {
+    return (
+      <main className="content-container grid flex-1 place-items-center py-16">
+        <section className="surface w-full px-6 py-10 text-center">
+          <h1 className="text-2xl font-semibold">Analysis could not be completed</h1>
+          <p className="mt-2 text-muted-foreground">Try starting a new analysis with the same resume.</p>
+          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link href="/analyze" className="button-primary">Try again</Link>
+            <Link href="/dashboard" className="button-secondary">Back to dashboard</Link>
+          </div>
+        </section>
       </main>
     );
   }
@@ -125,121 +134,100 @@ export default function ResumeDetailPage() {
   const improvementSummary = resume.improvementSummary ?? resume.summary ?? "";
 
   return (
-    <main className="mx-auto max-w-4xl px-6 py-12">
-      {/* Breadcrumb */}
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Link href="/dashboard" className="hover:text-foreground">
-          Dashboard
-        </Link>
-        <span>/</span>
-        <span className="text-foreground">{resume.file_name}</span>
-      </div>
+    <main className="content-container py-10 sm:py-14">
+      <Link href="/dashboard" className="text-sm font-medium text-muted-foreground hover:text-foreground">
+        Back to dashboard
+      </Link>
 
-      <h1 className="mt-4 text-3xl font-semibold tracking-tight">
-        Resume Report
-      </h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Analysed on{" "}
-        {new Date(resume.created_at).toLocaleDateString("en-IN", {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        })}
-      </p>
+      <header className="mt-6">
+        <p className="text-sm font-semibold text-primary">Resume report</p>
+        <h1 className="mt-2 truncate text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">
+          {resume.file_name}
+        </h1>
+        <p className="mt-3 text-muted-foreground">
+          Analyzed {new Date(resume.created_at).toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}
+        </p>
+      </header>
 
-      {/* Analysis Results */}
-      <div className="mt-8 space-y-6">
-        <div className="flex gap-6">
-          <div className="rounded-xl border p-6 text-center">
-            <p className="text-sm text-muted-foreground">Overall Score</p>
-            <p className="mt-1 text-4xl font-bold">{overallScore}%</p>
+      <section className="surface mt-8 overflow-hidden" aria-labelledby="summary-heading">
+        <div className="grid divide-y divide-border sm:grid-cols-[9rem_9rem_1fr] sm:divide-x sm:divide-y-0">
+          <div className="p-6">
+            <p className="text-sm text-muted-foreground">Overall</p>
+            <p className="mt-1 text-3xl font-semibold">{overallScore}%</p>
           </div>
-          <div className="rounded-xl border p-6 text-center">
-            <p className="text-sm text-muted-foreground">Skill Score</p>
-            <p className="mt-1 text-4xl font-bold">{skillScore}%</p>
+          <div className="p-6">
+            <p className="text-sm text-muted-foreground">Skills</p>
+            <p className="mt-1 text-3xl font-semibold">{skillScore}%</p>
+          </div>
+          <div className="p-6">
+            <h2 id="summary-heading" className="font-semibold">Summary</h2>
+            <p className="mt-2 leading-7 text-muted-foreground">
+              {matchSummary || "Your resume report is ready."}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-10 grid gap-8 sm:grid-cols-2" aria-label="Skill comparison">
+        <div>
+          <h2 className="font-semibold">Matched skills</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {matchedSkills.length ? (
+              matchedSkills.map((skill) => (
+                <span key={skill} className="rounded-lg bg-success-soft px-3 py-1.5 text-sm font-medium text-success">
+                  {skill}
+                </span>
+              ))
+            ) : (
+              <p className="text-sm text-muted-foreground">No matched skills were identified.</p>
+            )}
           </div>
         </div>
 
-        {matchSummary && (
-          <p className="text-muted-foreground">{matchSummary}</p>
-        )}
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-          <div>
-            <p className="mb-2 text-sm font-medium">Matched Skills</p>
-            <div className="flex flex-wrap gap-2">
-              {matchedSkills.length > 0 ? (
-                matchedSkills.map((s) => (
-                  <span
-                    key={s}
-                    className="rounded-full border bg-muted px-3 py-1 text-xs"
-                  >
-                    {s}
-                  </span>
-                ))
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  No matched skills
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <p className="mb-2 text-sm font-medium">Missing Skills</p>
-            <div className="flex flex-wrap gap-2">
-              {missingSkills.length > 0 ? (
-                missingSkills.map((s) => (
-                  <span
-                    key={s}
-                    className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400"
-                  >
-                    {s}
-                  </span>
-                ))
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  No missing skills
-                </p>
-              )}
-            </div>
+        <div>
+          <h2 className="font-semibold">Skills to strengthen</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {missingSkills.length ? (
+              missingSkills.map((skill) => (
+                <span key={skill} className="rounded-lg bg-danger-soft px-3 py-1.5 text-sm font-medium text-danger">
+                  {skill}
+                </span>
+              ))
+            ) : (
+              <p className="text-sm text-muted-foreground">No important skill gaps were identified.</p>
+            )}
           </div>
         </div>
+      </section>
 
-        {suggestions.length > 0 && (
-          <div>
-            <p className="mb-3 text-sm font-medium">Suggestions</p>
-            <ul className="space-y-2">
-              {suggestions.map((s, i) => (
-                <li
-                  key={i}
-                  className="flex gap-2 text-sm text-muted-foreground"
-                >
-                  <span className="mt-0.5 text-foreground">•</span> {s}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+      {suggestions.length > 0 && (
+        <section className="mt-10 border-t border-border pt-8" aria-labelledby="suggestions-heading">
+          <h2 id="suggestions-heading" className="text-lg font-semibold">Recommended improvements</h2>
+          <ul className="mt-4 space-y-4">
+            {suggestions.map((suggestion) => (
+              <li key={suggestion} className="flex gap-3 leading-7 text-muted-foreground">
+                <span aria-hidden="true" className="mt-3 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                <span>{suggestion}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-        {improvementSummary && (
-          <p className="text-sm text-muted-foreground">{improvementSummary}</p>
-        )}
-      </div>
+      {improvementSummary && (
+        <section className="mt-8 rounded-xl bg-primary-soft p-5">
+          <h2 className="font-semibold">Focus first</h2>
+          <p className="mt-2 leading-7 text-muted-foreground">{improvementSummary}</p>
+        </section>
+      )}
 
-      <div className="mt-10 flex items-center gap-4">
-        <Link
-          href="/analyze"
-          className="rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background hover:opacity-90"
-        >
-          Analyze another resume
-        </Link>
-        <Link
-          href="/dashboard"
-          className="rounded-lg border px-5 py-2.5 text-sm font-medium hover:bg-muted"
-        >
-          Back to dashboard
-        </Link>
+      <div className="mt-10 flex flex-col gap-3 border-t border-border pt-8 sm:flex-row">
+        <Link href="/analyze" className="button-primary">Analyze another resume</Link>
+        <Link href="/dashboard" className="button-secondary">Back to dashboard</Link>
       </div>
     </main>
   );

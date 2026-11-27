@@ -1,40 +1,58 @@
 import Link from "next/link";
 
+const benefits = [
+  {
+    title: "Clear match score",
+    description: "See how closely your resume fits the role.",
+  },
+  {
+    title: "Skill gaps",
+    description: "Know what is present and what is missing.",
+  },
+  {
+    title: "Practical next steps",
+    description: "Get focused suggestions you can act on.",
+  },
+];
+
 export default function Hero() {
   return (
-    <section className="min-h-[80vh] flex items-center justify-center px-6">
-      <div className="max-w-3xl text-center">
-        <div className="mb-5 inline-flex rounded-full border px-4 py-1.5 text-sm text-muted-foreground">
-          AI-powered resume analysis
+    <main>
+      <section className="page-container flex min-h-[calc(100vh-4rem)] flex-col justify-center py-16 sm:py-24">
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="mb-5 text-sm font-semibold text-primary">
+            Resume feedback for a specific job
+          </p>
+          <h1 className="text-balance text-4xl font-semibold tracking-[-0.04em] text-foreground sm:text-6xl">
+            Know what your resume needs before you apply.
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-8 text-muted-foreground">
+            Upload your resume, add the job description, and get a clear report on fit, skills, and improvements.
+          </p>
+          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link href="/analyze" className="button-primary px-5">
+              Analyze my resume
+            </Link>
+            <Link href="/how-it-works" className="button-secondary px-5">
+              See how it works
+            </Link>
+          </div>
         </div>
 
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl md:text-6xl">
-          Build a resume that matches the job.
-        </h1>
-
-        <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
-          Upload your resume and job description. Our AI agents analyze your
-          skills, measure job compatibility, and suggest improvements based on
-          your actual experience.
-        </p>
-
-        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link href={"/analyze"} className="rounded-lg bg-foreground px-6 py-3 text-sm font-medium text-background transition-opacity hover:opacity-90">
-            Analyze Resume
-          </Link>
-
-          <Link href={"/how-it-works"} className="rounded-lg border px-6 py-3 text-sm font-medium transition-colors hover:bg-muted">
-            How it works
-          </Link>
+        <div className="mx-auto mt-16 grid w-full max-w-4xl border-y border-border sm:grid-cols-3">
+          {benefits.map((benefit) => (
+            <div
+              key={benefit.title}
+              className="px-5 py-6 text-center sm:border-r sm:last:border-r-0"
+            >
+              <h2 className="font-semibold">{benefit.title}</h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                {benefit.description}
+              </p>
+            </div>
+          ))}
         </div>
-
-        <div className="mt-12 flex flex-wrap justify-center gap-x-8 gap-y-3 text-sm text-muted-foreground">
-          <span>Resume Analysis</span>
-          <span>Job Matching</span>
-          <span>ATS Insights</span>
-          <span>AI Suggestions</span>
-        </div>
-      </div>
-    </section>
+      </section>
+    </main>
   );
 }

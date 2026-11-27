@@ -1,73 +1,51 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "ResumeAgent | How It works",
+  title: "How it works",
 };
 
 const steps = [
   {
-    number: "01",
-    title: "Upload your resume",
-    description:
-      "Upload your current resume so the system can understand your skills, projects, education, and experience.",
+    title: "Add your resume",
+    description: "Upload the PDF you plan to use for your application.",
   },
   {
-    number: "02",
-    title: "Add a job description",
-    description:
-      "Paste the job description for the role you want to target.",
+    title: "Paste the job description",
+    description: "Give the analysis the exact role and requirements you want to target.",
   },
   {
-    number: "03",
-    title: "AI agents analyze both",
-    description:
-      "Specialized agents analyze your resume, understand the job requirements, and compare the two.",
-  },
-  {
-    number: "04",
-    title: "Get actionable insights",
-    description:
-      "Receive a match score, missing skills, weak areas, and suggestions to improve your resume.",
+    title: "Review one clear report",
+    description: "See your match score, skill gaps, and focused suggestions in one place.",
   },
 ];
 
 export default function HowItWorksPage() {
   return (
-    <main className="mx-auto max-w-5xl px-6 py-20">
+    <main className="content-container py-16 sm:py-24">
       <div className="max-w-2xl">
-        <p className="text-sm font-medium text-muted-foreground">
-          How it works
-        </p>
-
-        <h1 className="mt-3 text-4xl font-semibold tracking-tight">
-          From resume to better application.
+        <p className="text-sm font-semibold text-primary">How it works</p>
+        <h1 className="mt-3 text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">
+          A useful report in three steps.
         </h1>
-
-        <p className="mt-5 leading-7 text-muted-foreground">
-          The platform uses multiple AI agents to understand your resume and
-          compare it against a specific job.
+        <p className="mt-5 text-lg leading-8 text-muted-foreground">
+          The analysis stays focused on one question: how well does this resume match this job?
         </p>
       </div>
 
-      <div className="mt-16 divide-y border-y">
+      <div className="mt-12 divide-y divide-border border-y border-border">
         {steps.map((step) => (
-          <div
-            key={step.number}
-            className="grid gap-4 py-8 md:grid-cols-[100px_1fr]"
-          >
-            <span className="text-sm text-muted-foreground">
-              {step.number}
-            </span>
-
-            <div>
-              <h2 className="text-lg font-medium">{step.title}</h2>
-
-              <p className="mt-2 max-w-2xl leading-7 text-muted-foreground">
-                {step.description}
-              </p>
-            </div>
-          </div>
+          <section key={step.title} className="grid gap-3 py-7 sm:grid-cols-[12rem_1fr] sm:gap-8">
+            <h2 className="font-semibold">{step.title}</h2>
+            <p className="leading-7 text-muted-foreground">{step.description}</p>
+          </section>
         ))}
+      </div>
+
+      <div className="mt-10">
+        <Link href="/analyze" className="button-primary px-5">
+          Start an analysis
+        </Link>
       </div>
     </main>
   );

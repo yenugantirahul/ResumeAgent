@@ -1,250 +1,212 @@
-﻿"use client";
+"use client";
 
 import { createSupabaseClient } from "@/config/supabase";
 import { api, getApiErrorMessage } from "@/lib/axios";
 import { useAuth, useUser } from "@clerk/nextjs";
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 type Status = "idle" | "uploading" | "submitting" | "submitted" | "error";
 
 export default function AnalyzePage() {
-  const { isSignedIn } = useUser();
+  const router = useRouter();
+  const { isLoaded, isSignedIn } = useUser();
   const { getToken, userId } = useAuth();
-  const [jd, setJd] = useState<string>("");
+  const [jobDescription, setJobDescription] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [submittedResumeId, setSubmittedResumeId] = useState<number | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  if (!isSignedIn) {
-    redirect("/sign-in");
-  }
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) router.replace("/sign-in");
+  }, [isLoaded, isSignedIn, router]);
 
   async function handleSubmit() {
-    if (!jd.trim()) {
-      setErrorMsg("Job description is required.");
-      return;
-    }
     if (!file || !userId) {
-      setErrorMsg("Please select a resume file.");
+      setErrorMessage("Choose a PDF resume to continue.");
       return;
     }
 
-    setErrorMsg(null);
+    if (!jobDescription.trim()) {
+      setErrorMessage("Add the job description you want to target.");
+      return;
+    }
 
-    // ── Step 1: Upload PDF to Supabase Storage ─────────────────────────────────
+    setErrorMessage(null);
     setStatus("uploading");
-    const fileName = `${userId}/${crypto.randomUUID()}-${file.name}`;
-    const supabase = createSupabaseClient(getToken);
 
+    const storagePath = `${userId}/${crypto.randomUUID()}-${file.name}`;
+    const supabase = createSupabaseClient(getToken);
     const { data: uploadData, error: uploadError } = await supabase.storage
       .from("Resumes")
-      .upload(fileName, file, { contentType: file.type, upsert: false });
+      .upload(storagePath, file, { contentType: file.type, upsert: false });
 
     if (uploadError) {
       setStatus("error");
-      setErrorMsg(`Upload failed: ${uploadError.message}`);
+      setErrorMessage(`Upload failed: ${uploadError.message}`);
       return;
     }
 
-    // ── Step 2: Enqueue BullMQ analysis job ────────────────────────────────────
     setStatus("submitting");
-    const token = await getToken();
 
     try {
-      const res = await api.post(
+      const token = await getToken();
+      const response = await api.post(
         "/analyze",
         {
           filePath: uploadData.path,
           fileName: file.name,
-          jobDescription: jd,
+          jobDescription,
         },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: { Authorization: `Bearer ${token}` } },
       );
 
-      const resumeId = res.data.resumeId;
-      setSubmittedResumeId(resumeId);
+      setSubmittedResumeId(response.data.resumeId);
       setStatus("submitted");
     } catch (error: unknown) {
       setStatus("error");
-      setErrorMsg(`Analysis failed: ${getApiErrorMessage(error)}`);
+      setErrorMessage(getApiErrorMessage(error, "Could not start the analysis."));
     }
   }
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = e.target.files?.[0];
-    if (selected) setFile(selected);
-  };
+  function resetForm() {
+    setStatus("idle");
+    setFile(null);
+    setJobDescription("");
+    setSubmittedResumeId(null);
+    setErrorMessage(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
 
   const isLoading = status === "uploading" || status === "submitting";
 
+  if (!isLoaded || !isSignedIn) {
+    return (
+      <main className="content-container grid flex-1 place-items-center py-16">
+        <p className="text-muted-foreground">Preparing your workspace...</p>
+      </main>
+    );
+  }
+
   return (
-    <main className="mx-auto max-w-4xl px-6 py-16">
-      <div>
-        <p className="text-sm font-medium text-muted-foreground">
-          Resume analysis
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-          Analyze your resume
+    <main className="content-container py-12 sm:py-16">
+      <div className="mb-8">
+        <p className="text-sm font-semibold text-primary">New analysis</p>
+        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">
+          Compare your resume to a job.
         </h1>
-        <p className="mt-3 text-muted-foreground">
-          Upload your resume and add the job description you want to target.
+        <p className="mt-3 leading-7 text-muted-foreground">
+          Add two things below. Your report will appear in the dashboard when it is ready.
         </p>
       </div>
 
       {status === "submitted" ? (
-        <div className="mt-10 rounded-2xl border bg-card p-8 shadow-sm text-center space-y-6">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-green-600 dark:bg-green-950 dark:text-green-400">
-            <svg
-              className="h-8 w-8"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M5 13l4 4L19 7"
-              />
+        <section className="surface px-6 py-10 text-center sm:px-10" aria-live="polite">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-success-soft text-success">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-6 w-6">
+              <path d="m5 12 4 4L19 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
-
-          <div className="space-y-2">
-            <h2 className="text-2xl font-semibold tracking-tight">
-              Resume Analysis Started!
-            </h2>
-            <p className="mx-auto max-w-md text-sm text-muted-foreground">
-              Your resume has been submitted and is currently being analyzed by our AI background worker.
-            </p>
-          </div>
-
-          <div className="rounded-xl border bg-muted/40 p-4 max-w-md mx-auto text-left space-y-1 text-sm">
-            <p><span className="font-medium text-foreground">File:</span> {file?.name}</p>
-            <p><span className="font-medium text-foreground">Status:</span> <span className="inline-flex items-center text-yellow-600 font-medium">Processing in background...</span></p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-            <Link
-              href="/dashboard"
-              className="w-full sm:w-auto rounded-lg bg-foreground px-6 py-3 text-sm font-medium text-background hover:opacity-90 transition-opacity"
-            >
-              Go to Dashboard to view resume result →
-            </Link>
-
+          <h2 className="mt-5 text-2xl font-semibold tracking-tight">Analysis started</h2>
+          <p className="mx-auto mt-2 max-w-md leading-7 text-muted-foreground">
+            We are reviewing <span className="font-medium text-foreground">{file?.name}</span>. You can leave this page while the report is prepared.
+          </p>
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
             {submittedResumeId && (
-              <Link
-                href={`/dashboard/${submittedResumeId}`}
-                className="w-full sm:w-auto rounded-lg border bg-background px-6 py-3 text-sm font-medium hover:bg-muted transition-colors"
-              >
-                View Report Directly
+              <Link href={`/dashboard/${submittedResumeId}`} className="button-primary">
+                Open report
               </Link>
             )}
+            <Link href="/dashboard" className="button-secondary">
+              Go to dashboard
+            </Link>
           </div>
-
-          <div className="pt-4 border-t">
-            <button
-              onClick={() => {
-                setStatus("idle");
-                setFile(null);
-                setJd("");
-                setSubmittedResumeId(null);
-              }}
-              className="text-xs text-muted-foreground hover:text-foreground underline transition-colors"
-            >
-              Analyze another resume
-            </button>
-          </div>
-        </div>
+          <button type="button" onClick={resetForm} className="mt-5 text-sm font-medium text-muted-foreground hover:text-foreground">
+            Analyze another resume
+          </button>
+        </section>
       ) : (
-        <div className="mt-10 space-y-8">
-          {/* File upload */}
-          <section>
-            <label className="mb-3 block text-sm font-medium">Resume</label>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              className="flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-8 text-center hover:bg-muted/50 transition-colors"
-            >
-              {file ? (
-                <>
-                  <p className="font-medium">{file.name}</p>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {(file.size / 1024 / 1024).toFixed(2)} MB
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="font-medium">Upload your resume</p>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    PDF files only
-                  </p>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      fileInputRef.current?.click();
-                    }}
-                    className="mt-5 rounded-lg border px-4 py-2 text-sm font-medium hover:bg-muted"
-                  >
-                    {isSignedIn ? "Choose file" : "Login to analyze"}
-                  </button>
-                </>
+        <section className="surface overflow-hidden">
+          <div className="border-b border-border p-6 sm:p-8">
+            <div className="flex items-start justify-between gap-6">
+              <div>
+                <label htmlFor="resume-file" className="font-semibold">Resume</label>
+                <p className="mt-1 text-sm text-muted-foreground">PDF format</p>
+              </div>
+              {file && (
+                <button type="button" onClick={() => setFile(null)} className="text-sm font-medium text-muted-foreground hover:text-foreground">
+                  Remove
+                </button>
               )}
             </div>
-          </section>
 
-          {/* Job description */}
-          <section>
-            <label
-              htmlFor="job-description"
-              className="mb-3 block text-sm font-medium"
-            >
-              Job description
-            </label>
-            <textarea
-              value={jd}
-              onChange={(e) => setJd(e.target.value)}
-              id="job-description"
-              placeholder="Paste the job description here..."
-              className="min-h-64 w-full resize-none rounded-xl border bg-background p-4 text-sm outline-none focus:ring-2 focus:ring-ring"
-            />
-          </section>
-
-          {/* Error */}
-          {errorMsg && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400">
-              {errorMsg}
-            </div>
-          )}
-
-          {/* Submit */}
-          <div className="flex justify-end">
-            <button
-              onClick={(e) => {
-                e.preventDefault();
-                handleSubmit();
+            <input
+              ref={fileInputRef}
+              id="resume-file"
+              type="file"
+              accept="application/pdf,.pdf"
+              className="sr-only"
+              onChange={(event) => {
+                const selectedFile = event.target.files?.[0] ?? null;
+                setFile(selectedFile);
+                setErrorMessage(null);
               }}
+            />
+
+            <label
+              htmlFor="resume-file"
+              className="mt-4 flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 text-center transition-colors hover:border-blue-300 hover:bg-primary-soft"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-7 w-7 text-muted-foreground">
+                <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className="mt-3 font-medium">{file ? file.name : "Choose your resume"}</span>
+              <span className="mt-1 text-sm text-muted-foreground">
+                {file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : "Select a PDF from your device"}
+              </span>
+            </label>
+          </div>
+
+          <div className="p-6 sm:p-8">
+            <label htmlFor="job-description" className="font-semibold">Job description</label>
+            <p className="mt-1 text-sm text-muted-foreground">Paste the full description for the role.</p>
+            <textarea
+              id="job-description"
+              value={jobDescription}
+              onChange={(event) => {
+                setJobDescription(event.target.value);
+                setErrorMessage(null);
+              }}
+              placeholder="Paste the job description here..."
+              className="field mt-4 min-h-64 resize-y p-4 leading-7"
+            />
+          </div>
+
+          <div className="flex flex-col gap-4 border-t border-border bg-slate-50 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+            <div aria-live="polite" className="text-sm">
+              {errorMessage ? (
+                <p className="text-danger">{errorMessage}</p>
+              ) : (
+                <p className="text-muted-foreground">Your files stay private to your account.</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleSubmit()}
               disabled={isLoading}
-              className="rounded-lg bg-foreground px-6 py-3 text-sm font-medium text-background hover:opacity-90 disabled:opacity-50 transition-opacity"
+              className="button-primary w-full sm:w-auto"
             >
               {status === "uploading"
-                ? "Uploading resume..."
+                ? "Uploading..."
                 : status === "submitting"
-                  ? "Starting AI analysis..."
+                  ? "Starting analysis..."
                   : "Analyze resume"}
             </button>
           </div>
-        </div>
+        </section>
       )}
     </main>
   );

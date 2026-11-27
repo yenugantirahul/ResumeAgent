@@ -1,22 +1,21 @@
-import type { ResumeProfile } from "./resume.agent.js";
-import { JobProfile } from "./jd.agents.js";
 import { model, parseModelJson } from "../config/model.js";
+import {
+  jobProfileSchema,
+  matchResultSchema,
+  resumeProfileSchema,
+  type JobProfile,
+  type MatchResult,
+  type ResumeProfile,
+} from "../validation/agent.schemas.js";
 
-
-export type MatchResult = {
-  overallScore: number;
-  skillScore: number;
-  matchedSkills: string[];
-  missingSkills: string[];
-  summary: string;
-};
-
-
+export type { MatchResult } from "../validation/agent.schemas.js";
 
 export async function matchingAgent(
   resumeProfile: ResumeProfile,
   jobProfile: JobProfile
 ): Promise<MatchResult> {
+  const validatedResumeProfile = resumeProfileSchema.parse(resumeProfile);
+  const validatedJobProfile = jobProfileSchema.parse(jobProfile);
   const response = await model.invoke(`
 You are a resume-to-job matching agent.
 
@@ -40,23 +39,16 @@ Rules:
 - Do not include markdown.
 
 Resume Profile:
-${JSON.stringify(resumeProfile)}
+${JSON.stringify(validatedResumeProfile)}
 
 Job Profile:
-${JSON.stringify(jobProfile)}
+${JSON.stringify(validatedJobProfile)}
 `);
 
   console.log("[matchingAgent] RAW RESPONSE:", response.content);
 
   try {
-    const parsed = parseModelJson<MatchResult>(response.content);
-    return {
-      overallScore: typeof parsed.overallScore === "number" ? parsed.overallScore : 0,
-      skillScore: typeof parsed.skillScore === "number" ? parsed.skillScore : 0,
-      matchedSkills: Array.isArray(parsed.matchedSkills) ? parsed.matchedSkills : [],
-      missingSkills: Array.isArray(parsed.missingSkills) ? parsed.missingSkills : [],
-      summary: typeof parsed.summary === "string" ? parsed.summary : "",
-    };
+    return parseModelJson(response.content, matchResultSchema);
   } catch (error) {
     console.error("[matchingAgent] JSON PARSE FAILED:", response.content, error);
     throw new Error(`Matching agent returned invalid JSON: ${error instanceof Error ? error.message : String(error)}`);

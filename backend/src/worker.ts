@@ -1,13 +1,11 @@
-﻿import "./config/env.js";
+import { env } from "./config/env.js";
 import { startResumeWorker } from "./queue/resume.worker.js";
 
-console.log("[worker] Environment check:");
-console.log(`  SUPABASE_URL: ${process.env.SUPABASE_URL ? "Loaded ✅" : "MISSING ❌"}`);
-console.log(`  REDIS_URL: ${process.env.REDIS_URL || "redis://localhost:6379"}`);
+console.log("[worker] Environment validated");
+console.log(`  REDIS_URL: ${env.REDIS_URL}`);
 
 const worker = startResumeWorker();
 
-// Graceful shutdown
 const shutdown = async () => {
   console.log("[worker] Shutting down gracefully...");
   await worker.close();

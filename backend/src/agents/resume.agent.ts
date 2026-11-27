@@ -1,31 +1,17 @@
 import { model, parseModelJson } from "../config/model.js";
+import {
+  resumeProfileSchema,
+  resumeTextSchema,
+  type ResumeProfile,
+} from "../validation/agent.schemas.js";
 
-
-export type ResumeProfile = {
-  skills: string[];
-
-  experience: {
-    company: string;
-    role: string;
-    description: string;
-  }[];
-
-  projects: {
-    name: string;
-    technologies: string[];
-    description: string;
-  }[];
-
-  education: {
-    institution: string;
-    degree: string;
-  }[];
-};
+export type { ResumeProfile } from "../validation/agent.schemas.js";
 
 
 export async function resumeAgent(
   resumeText: string
-) {
+): Promise<ResumeProfile> {
+  const validatedResumeText = resumeTextSchema.parse(resumeText);
   const prompt = `
 You are a resume parsing agent.
 
@@ -74,7 +60,7 @@ Rules:
 
 Resume:
 
-${resumeText}
+${validatedResumeText}
 `;
 
   const response = await model.invoke(prompt);
@@ -82,14 +68,7 @@ ${resumeText}
   console.log("[resumeAgent] RAW RESPONSE:", response.content);
 
   try {
-    const parsed = parseModelJson<ResumeProfile>(response.content);
-
-    return {
-      skills: Array.isArray(parsed.skills) ? parsed.skills : [],
-      experience: Array.isArray(parsed.experience) ? parsed.experience : [],
-      projects: Array.isArray(parsed.projects) ? parsed.projects : [],
-      education: Array.isArray(parsed.education) ? parsed.education : [],
-    };
+    return parseModelJson(response.content, resumeProfileSchema);
   } catch (error) {
     console.error("[resumeAgent] JSON PARSE FAILED:", response.content, error);
     throw new Error(`Resume agent returned invalid JSON: ${error instanceof Error ? error.message : String(error)}`);

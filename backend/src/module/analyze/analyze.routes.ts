@@ -1,10 +1,23 @@
 import { Router } from "express";
 import { analyzeController } from "./analyze.controller.js";
+import { validateBody, validateParams } from "../../validation/middleware.js";
+import {
+  analyzeResumeBodySchema,
+  resumeIdParamsSchema,
+} from "./analyze.schema.js";
 
 const router = Router();
 
-router.post("/", (req, res) => analyzeController.analyzeResume(req, res));
-router.get("/", (req, res) => analyzeController.getResumes(req, res));
-router.get("/:id", (req, res) => analyzeController.getResumeById(req, res));
+router.post(
+  "/",
+  validateBody(analyzeResumeBodySchema),
+  analyzeController.analyzeResume,
+);
+router.get("/", analyzeController.getResumes);
+router.get(
+  "/:id",
+  validateParams(resumeIdParamsSchema),
+  analyzeController.getResumeById,
+);
 
 export default router;

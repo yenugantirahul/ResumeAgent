@@ -1,21 +1,16 @@
 import { model, parseModelJson } from "../config/model.js";
+import {
+    jobDescriptionSchema,
+    jobProfileSchema,
+    type JobProfile,
+} from "../validation/agent.schemas.js";
 
-
-export type JobProfile = {
-    role: string,
-    requiredSkills: string[],
-    preferredSkills: string[],
-    responsibilities: string[],
-    keywords: string[],
-}
-
-
-
-
+export type { JobProfile } from "../validation/agent.schemas.js";
 
 export async function jdAgent(
     desc: string
-) {
+): Promise<JobProfile> {
+    const validatedDescription = jobDescriptionSchema.parse(desc);
     const prompt = `
 You are a job description parsing agent.
 
@@ -50,22 +45,14 @@ Rules:
 
 Job Description:
 
-${desc}
+${validatedDescription}
 `;
     const response = await model.invoke(prompt);
 
     console.log("[jdAgent] RAW RESPONSE:", response.content);
 
     try {
-        const parsed = parseModelJson<JobProfile>(response.content);
-
-        return {
-            role: typeof parsed.role === "string" ? parsed.role : "",
-            requiredSkills: Array.isArray(parsed.requiredSkills) ? parsed.requiredSkills : [],
-            preferredSkills: Array.isArray(parsed.preferredSkills) ? parsed.preferredSkills : [],
-            responsibilities: Array.isArray(parsed.responsibilities) ? parsed.responsibilities : [],
-            keywords: Array.isArray(parsed.keywords) ? parsed.keywords : [],
-        };
+        return parseModelJson(response.content, jobProfileSchema);
     } catch (error) {
         console.error("[jdAgent] JSON PARSE FAILED:", response.content, error);
         throw new Error(`JD agent returned invalid JSON: ${error instanceof Error ? error.message : String(error)}`);

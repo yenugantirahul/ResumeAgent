@@ -1,19 +1,26 @@
 import { model } from "../config/model.js";
 import { parseModelJson } from "../config/model.js";
-import type { ResumeProfile } from "./resume.agent.js";
-import type { JobProfile } from "./jd.agents.js";
-import type { MatchResult } from "./matching.agent.js";
+import {
+  improvementResultSchema,
+  jobProfileSchema,
+  matchResultSchema,
+  resumeProfileSchema,
+  type ImprovementResult,
+  type JobProfile,
+  type MatchResult,
+  type ResumeProfile,
+} from "../validation/agent.schemas.js";
 
-export type ImprovementResult = {
-  suggestions: string[];
-  summary: string;
-};
+export type { ImprovementResult } from "../validation/agent.schemas.js";
 
 export async function improvementAgent(
   resumeProfile: ResumeProfile,
   jobProfile: JobProfile,
   matchResult: MatchResult
 ): Promise<ImprovementResult> {
+  const validatedResumeProfile = resumeProfileSchema.parse(resumeProfile);
+  const validatedJobProfile = jobProfileSchema.parse(jobProfile);
+  const validatedMatchResult = matchResultSchema.parse(matchResult);
   const prompt = `
 You are a resume improvement agent.
 
@@ -36,13 +43,13 @@ Rules:
 - Your entire response must contain one valid JSON object.
 
 Resume Profile:
-${JSON.stringify(resumeProfile)}
+${JSON.stringify(validatedResumeProfile)}
 
 Job Profile:
-${JSON.stringify(jobProfile)}
+${JSON.stringify(validatedJobProfile)}
 
 Match Result:
-${JSON.stringify(matchResult)}
+${JSON.stringify(validatedMatchResult)}
 `;
 
   const response = await model.invoke(prompt);
@@ -50,12 +57,7 @@ ${JSON.stringify(matchResult)}
   console.log("[improvementAgent] RAW RESPONSE:", response.content);
 
   try {
-    const parsed = parseModelJson<ImprovementResult>(response.content);
-
-    return {
-      suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
-      summary: typeof parsed.summary === "string" ? parsed.summary : "",
-    };
+    return parseModelJson(response.content, improvementResultSchema);
   } catch (error) {
     console.error("[improvementAgent] JSON PARSE FAILED:", response.content, error);
     throw new Error(

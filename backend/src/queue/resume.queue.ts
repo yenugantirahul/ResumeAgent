@@ -1,7 +1,8 @@
 ﻿import { Queue } from "bullmq";
 import { redisConnection } from "./redis.js";
+import type { ResumeJobPayload } from "../module/analyze/analyze.schema.js";
 
-export const resumeQueue = new Queue("resume-analysis", {
+export const resumeQueue = new Queue<ResumeJobPayload>("resume-analysis", {
   connection: redisConnection,
   defaultJobOptions: {
     attempts: 3,

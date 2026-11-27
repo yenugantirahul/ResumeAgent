@@ -1,14 +1,11 @@
 import { model, parseModelJson } from "../config/model.js";
+import {
+  analysisResultSchema,
+  graphInputSchema,
+  type AnalysisResult,
+} from "../validation/agent.schemas.js";
 
-export type AnalysisResult = {
-  overallScore: number;
-  skillScore: number;
-  matchedSkills: string[];
-  missingSkills: string[];
-  matchSummary: string;
-  suggestions: string[];
-  improvementSummary: string;
-};
+export type { AnalysisResult } from "../validation/agent.schemas.js";
 
 /**
  * High-speed single-shot agent that analyzes resume against JD directly
@@ -18,6 +15,7 @@ export async function analysisAgent(
   resumeText: string,
   jobDescription: string,
 ): Promise<AnalysisResult> {
+  const validatedInput = graphInputSchema.parse({ resumeText, jobDescription });
   const prompt = `You are an expert ATS resume analyst.
 Compare the following resume directly against the job description.
 
@@ -42,35 +40,16 @@ Return ONLY valid JSON matching this exact structure with no markdown or code bl
 }
 
 Resume:
-${resumeText}
+${validatedInput.resumeText}
 
 Job Description:
-${jobDescription}
+${validatedInput.jobDescription}
 `;
 
   const response = await model.invoke(prompt);
 
   try {
-    const parsed = parseModelJson<AnalysisResult>(response.content);
-    return {
-      overallScore:
-        typeof parsed.overallScore === "number" ? parsed.overallScore : 0,
-      skillScore:
-        typeof parsed.skillScore === "number" ? parsed.skillScore : 0,
-      matchedSkills: Array.isArray(parsed.matchedSkills)
-        ? parsed.matchedSkills
-        : [],
-      missingSkills: Array.isArray(parsed.missingSkills)
-        ? parsed.missingSkills
-        : [],
-      matchSummary:
-        typeof parsed.matchSummary === "string" ? parsed.matchSummary : "",
-      suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
-      improvementSummary:
-        typeof parsed.improvementSummary === "string"
-          ? parsed.improvementSummary
-          : "",
-    };
+    return parseModelJson(response.content, analysisResultSchema);
   } catch (error) {
     console.error(
       "[analysisAgent] JSON PARSE FAILED:",

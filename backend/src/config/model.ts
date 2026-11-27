@@ -1,24 +1,34 @@
 ﻿import "./env.js";
 import { ChatGoogle } from "@langchain/google";
+import type { z } from "zod";
+import { env } from "./env.js";
 
 export const model = new ChatGoogle({
-  apiKey: process.env.GOOGLE_API_KEY!,
-  model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  apiKey: env.GOOGLE_API_KEY,
+  model: env.GEMINI_MODEL,
   temperature: 0,
 });
 
-export function extractTextContent(content: any): string {
+export function extractTextContent(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
     return content
-      .map((block: any) =>
-        typeof block === "string" ? block : block.text || "",
+      .map((block: unknown) =>
+        typeof block === "string"
+          ? block
+          : block &&
+              typeof block === "object" &&
+              "text" in block &&
+              typeof block.text === "string"
+            ? block.text
+            : "",
       )
       .join("");
   }
   if (
     content &&
     typeof content === "object" &&
+    "text" in content &&
     typeof content.text === "string"
   ) {
     return content.text;
@@ -72,7 +82,10 @@ export function repairTruncatedJson(raw: string): string {
   return s;
 }
 
-export function parseModelJson<T>(rawContent: any): T {
+export function parseModelJson<T>(
+  rawContent: unknown,
+  schema: z.ZodType<T>,
+): T {
   let content = extractTextContent(rawContent);
 
   const thinkMatches = [...content.matchAll(/<think>([\s\S]*?)<\/think>/gi)];
@@ -104,8 +117,10 @@ export function parseModelJson<T>(rawContent: any): T {
     jsonStr = content.slice(firstBrace, lastBrace + 1);
   }
 
+  let parsed: unknown;
+
   try {
-    return JSON.parse(jsonStr) as T;
+    parsed = JSON.parse(jsonStr) as unknown;
   } catch (initialErr) {
     // Attempt sanitization: remove trailing commas before } or ]
     const cleaned = jsonStr
@@ -115,10 +130,10 @@ export function parseModelJson<T>(rawContent: any): T {
       );
 
     try {
-      return JSON.parse(cleaned) as T;
+      parsed = JSON.parse(cleaned) as unknown;
     } catch (_secondErr) {
       try {
-        return JSON.parse(repairTruncatedJson(cleaned)) as T;
+        parsed = JSON.parse(repairTruncatedJson(cleaned)) as unknown;
       } catch (repairErr) {
         throw new Error(
           `Failed to parse model JSON: ${initialErr instanceof Error ? initialErr.message : String(initialErr)} | Raw: ${content}`,
@@ -126,4 +141,6 @@ export function parseModelJson<T>(rawContent: any): T {
       }
     }
   }
+
+  return schema.parse(parsed);
 }

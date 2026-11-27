@@ -1,162 +1,173 @@
-﻿"use client";
+"use client";
 
-import Link from "next/link";
+import { api, getApiErrorMessage } from "@/lib/axios";
 import { useAuth } from "@clerk/nextjs";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/axios";
 
 type Resume = {
   id: number;
   file_name: string;
-  status: "PENDING" | "COMPLETED";
+  status: "PENDING" | "COMPLETED" | "FAILED";
   overall_score: number | null;
   skill_score: number | null;
   created_at: string;
 };
 
-function ScoreBadge({ score }: { score: number | null }) {
-  if (score === null)
-    return <span className="text-sm text-muted-foreground">â€”</span>;
+function Score({ value }: { value: number | null }) {
+  if (value === null) return <span className="text-muted-foreground">Not ready</span>;
+
   const color =
-    score >= 75
-      ? "text-green-600"
-      : score >= 50
-        ? "text-yellow-600"
-        : "text-red-500";
-  return <span className={`text-lg font-bold ${color}`}>{score}%</span>;
+    value >= 75 ? "text-success" : value >= 50 ? "text-warning" : "text-danger";
+
+  return <span className={`font-semibold ${color}`}>{value}%</span>;
 }
 
 export default function DashboardPage() {
   const { getToken } = useAuth();
   const [resumes, setResumes] = useState<Resume[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    async function load() {
+    let cancelled = false;
+
+    async function loadResumes() {
       try {
         const token = await getToken();
-        const res = await api.get("/analyze", {
+        const response = await api.get("/analyze", {
           headers: { Authorization: `Bearer ${token}` },
         });
-        setResumes(res.data);
-      } catch (err) {
-        console.error("Failed to load resumes", err);
+        if (!cancelled) setResumes(response.data);
+      } catch (error: unknown) {
+        if (!cancelled) {
+          setErrorMessage(getApiErrorMessage(error, "Could not load your analyses."));
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
-    load();
+
+    void loadResumes();
+    return () => {
+      cancelled = true;
+    };
   }, [getToken]);
 
-  const completed = resumes.filter((r) => r.status === "COMPLETED");
-  const avgScore =
-    completed.length > 0
-      ? Math.round(
-          completed.reduce((s, r) => s + (r.overall_score ?? 0), 0) /
-            completed.length,
-        )
-      : null;
-  const bestScore =
-    completed.length > 0
-      ? Math.max(...completed.map((r) => r.overall_score ?? 0))
-      : null;
+  const completed = resumes.filter((resume) => resume.status === "COMPLETED");
+  const averageScore = completed.length
+    ? Math.round(
+        completed.reduce((total, resume) => total + (resume.overall_score ?? 0), 0) /
+          completed.length,
+      )
+    : null;
+  const bestScore = completed.length
+    ? Math.max(...completed.map((resume) => resume.overall_score ?? 0))
+    : null;
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
-      {/* Header */}
-      <div className="flex items-end justify-between gap-6">
+    <main className="page-container py-12 sm:py-16">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm text-muted-foreground">Dashboard</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">
-            Your resume analyses
+          <p className="text-sm font-semibold text-primary">Dashboard</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">
+            Your resume reports
           </h1>
+          <p className="mt-3 text-muted-foreground">Review past analyses or start a new one.</p>
         </div>
-        <Link
-          href="/analyze"
-          className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
-        >
+        <Link href="/analyze" className="button-primary w-full sm:w-auto">
           New analysis
         </Link>
       </div>
 
-      {/* Stats */}
-      <div className="mt-10 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border p-5">
-          <p className="text-sm text-muted-foreground">Analyses</p>
-          <p className="mt-2 text-2xl font-semibold">{resumes.length}</p>
+      <section className="surface mt-8 grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0" aria-label="Analysis summary">
+        <div className="p-5 sm:p-6">
+          <p className="text-sm text-muted-foreground">Total reports</p>
+          <p className="mt-1 text-2xl font-semibold">{resumes.length}</p>
         </div>
-        <div className="rounded-xl border p-5">
+        <div className="p-5 sm:p-6">
           <p className="text-sm text-muted-foreground">Average match</p>
-          <p className="mt-2 text-2xl font-semibold">
-            {avgScore !== null ? `${avgScore}%` : "â€”"}
-          </p>
+          <p className="mt-1 text-2xl font-semibold">{averageScore === null ? "—" : `${averageScore}%`}</p>
         </div>
-        <div className="rounded-xl border p-5">
+        <div className="p-5 sm:p-6">
           <p className="text-sm text-muted-foreground">Best match</p>
-          <p className="mt-2 text-2xl font-semibold">
-            {bestScore !== null ? `${bestScore}%` : "â€”"}
-          </p>
+          <p className="mt-1 text-2xl font-semibold">{bestScore === null ? "—" : `${bestScore}%`}</p>
         </div>
-      </div>
+      </section>
 
-      {/* List */}
-      <section className="mt-12">
-        <h2 className="text-lg font-medium">Recent analyses</h2>
+      <section className="mt-10" aria-labelledby="recent-heading">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="recent-heading" className="text-lg font-semibold">Recent reports</h2>
+          {!loading && resumes.length > 0 && (
+            <span className="text-sm text-muted-foreground">{resumes.length} total</span>
+          )}
+        </div>
 
-        <div className="mt-4 overflow-hidden rounded-xl border">
+        <div className="surface overflow-hidden">
           {loading ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">
-              Loading...
+            <div className="space-y-4 p-6" aria-label="Loading reports">
+              {[0, 1, 2].map((item) => (
+                <div key={item} className="h-12 animate-pulse rounded-lg bg-muted" />
+              ))}
+            </div>
+          ) : errorMessage ? (
+            <div className="p-8 text-center">
+              <p className="text-danger">{errorMessage}</p>
             </div>
           ) : resumes.length === 0 ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">
-              No analyses yet.{" "}
-              <Link href="/analyze" className="underline">
-                Start your first one.
+            <div className="p-10 text-center">
+              <h3 className="font-semibold">No reports yet</h3>
+              <p className="mt-2 text-muted-foreground">Your completed analyses will appear here.</p>
+              <Link href="/analyze" className="button-primary mt-5">
+                Start your first analysis
               </Link>
             </div>
           ) : (
-            resumes.map((resume) => (
-              <div
-                key={resume.id}
-                className="flex flex-col justify-between gap-4 border-b p-5 last:border-b-0 sm:flex-row sm:items-center"
-              >
-                <div>
-                  <h3 className="font-medium">{resume.file_name}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {new Date(resume.created_at).toLocaleDateString("en-IN", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })}
-                  </p>
-                </div>
+            <div className="divide-y divide-border">
+              {resumes.map((resume) => (
+                <article key={resume.id} className="grid gap-4 p-5 sm:grid-cols-[minmax(0,1fr)_8rem_8rem_auto] sm:items-center sm:px-6">
+                  <div className="min-w-0">
+                    <h3 className="truncate font-medium">{resume.file_name}</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {new Date(resume.created_at).toLocaleDateString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </p>
+                  </div>
 
-                <div className="flex items-center gap-6">
-                  {resume.status === "PENDING" ? (
-                    <span className="rounded-full bg-yellow-100 px-3 py-1 text-xs font-medium text-yellow-700">
-                      Analyzing...
-                    </span>
-                  ) : (
-                    <div className="text-right">
-                      <p className="text-xs text-muted-foreground">Match</p>
-                      <ScoreBadge score={resume.overall_score} />
-                    </div>
-                  )}
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Status</p>
+                    <p className={`mt-1 text-sm font-medium ${
+                      resume.status === "COMPLETED"
+                        ? "text-success"
+                        : resume.status === "FAILED"
+                          ? "text-danger"
+                          : "text-warning"
+                    }`}>
+                      {resume.status === "COMPLETED"
+                        ? "Ready"
+                        : resume.status === "FAILED"
+                          ? "Failed"
+                          : "Analyzing"}
+                    </p>
+                  </div>
 
-                  <Link
-                    href={`/dashboard/${resume.id}`}
-                    className="rounded-lg border px-4 py-2 text-sm hover:bg-muted"
-                  >
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Match</p>
+                    <p className="mt-1 text-sm"><Score value={resume.overall_score} /></p>
+                  </div>
+
+                  <Link href={`/dashboard/${resume.id}`} className="button-secondary w-full sm:w-auto">
                     View report
                   </Link>
-                </div>
-              </div>
-            ))
+                </article>
+              ))}
+            </div>
           )}
         </div>
       </section>
     </main>
   );
 }
-
