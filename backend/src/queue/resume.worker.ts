@@ -21,7 +21,7 @@ async function processResumeJob(job: Job<ResumeJobPayload>): Promise<void> {
 
   // ── Step 1: Download PDF from Supabase Storage ─────────────────────────────
   const { data: fileData, error: downloadError } = await supabase.storage
-    .from("Resumes")
+    .from("resumes")
     .download(filePath);
 
   if (downloadError) {

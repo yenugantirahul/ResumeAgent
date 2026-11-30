@@ -2,10 +2,17 @@
 
 import { createSupabaseClient } from "@/config/supabase";
 import { api, getApiErrorMessage } from "@/lib/axios";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { useAuth, useUser } from "@clerk/nextjs";
+import { Check, FileText, LoaderCircle, LockKeyhole, UploadCloud, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
+import { cn } from "@/lib/utils";
 
 type Status = "idle" | "uploading" | "submitting" | "submitted" | "error";
 
@@ -18,6 +25,7 @@ export default function AnalyzePage() {
   const [status, setStatus] = useState<Status>("idle");
   const [submittedResumeId, setSubmittedResumeId] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -41,7 +49,7 @@ export default function AnalyzePage() {
     const storagePath = `${userId}/${crypto.randomUUID()}-${file.name}`;
     const supabase = createSupabaseClient(getToken);
     const { data: uploadData, error: uploadError } = await supabase.storage
-      .from("Resumes")
+      .from("resumes")
       .upload(storagePath, file, { contentType: file.type, upsert: false });
 
     if (uploadError) {
@@ -56,11 +64,7 @@ export default function AnalyzePage() {
       const token = await getToken();
       const response = await api.post(
         "/analyze",
-        {
-          filePath: uploadData.path,
-          fileName: file.name,
-          jobDescription,
-        },
+        { filePath: uploadData.path, fileName: file.name, jobDescription },
         { headers: { Authorization: `Bearer ${token}` } },
       );
 
@@ -70,6 +74,31 @@ export default function AnalyzePage() {
       setStatus("error");
       setErrorMessage(getApiErrorMessage(error, "Could not start the analysis."));
     }
+  }
+
+  function selectFile(selectedFile: File | null) {
+    if (!selectedFile) return;
+
+    if (selectedFile.type !== "application/pdf" && !selectedFile.name.toLowerCase().endsWith(".pdf")) {
+      setFile(null);
+      setErrorMessage("Use a PDF file.");
+      return;
+    }
+
+    if (selectedFile.size > 5 * 1024 * 1024) {
+      setFile(null);
+      setErrorMessage("File must be 5 MB or smaller.");
+      return;
+    }
+
+    setFile(selectedFile);
+    setErrorMessage(null);
+  }
+
+  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setIsDragging(false);
+    selectFile(event.dataTransfer.files?.[0] ?? null);
   }
 
   function resetForm() {
@@ -85,128 +114,142 @@ export default function AnalyzePage() {
 
   if (!isLoaded || !isSignedIn) {
     return (
-      <main className="content-container grid flex-1 place-items-center py-16">
-        <p className="text-muted-foreground">Preparing your workspace...</p>
+      <main className="app-page max-w-5xl">
+        <Skeleton className="h-8 w-52" />
+        <Skeleton className="mt-3 h-5 w-96 max-w-full" />
+        <Skeleton className="mt-8 h-[30rem] w-full" />
       </main>
     );
   }
 
   return (
-    <main className="content-container py-12 sm:py-16">
-      <div className="mb-8">
-        <p className="text-sm font-semibold text-primary">New analysis</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">
-          Compare your resume to a job.
-        </h1>
-        <p className="mt-3 leading-7 text-muted-foreground">
-          Add two things below. Your report will appear in the dashboard when it is ready.
+    <main className="app-page max-w-5xl">
+      <header>
+        <p className="eyebrow">New analysis</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">Compare your resume to a role</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+          Add the resume you plan to submit and the job description you want to target.
         </p>
-      </div>
+      </header>
 
       {status === "submitted" ? (
-        <section className="surface px-6 py-10 text-center sm:px-10" aria-live="polite">
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-success-soft text-success">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-6 w-6">
-              <path d="m5 12 4 4L19 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </div>
-          <h2 className="mt-5 text-2xl font-semibold tracking-tight">Analysis started</h2>
-          <p className="mx-auto mt-2 max-w-md leading-7 text-muted-foreground">
-            We are reviewing <span className="font-medium text-foreground">{file?.name}</span>. You can leave this page while the report is prepared.
+        <Card className="mt-8 px-6 py-14 text-center sm:px-10" aria-live="polite">
+          <span className="mx-auto grid size-11 place-items-center rounded-full bg-success-soft text-success">
+            <Check className="size-5" strokeWidth={2} />
+          </span>
+          <Badge variant="success" className="mx-auto mt-5">Analysis queued</Badge>
+          <h2 className="mt-4 text-2xl font-semibold tracking-[-0.03em]">Your report is being prepared</h2>
+          <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground">
+            We&apos;re reviewing <span className="font-medium text-foreground">{file?.name}</span>. You can leave this page while the analysis runs.
           </p>
-          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-            {submittedResumeId && (
-              <Link href={`/dashboard/${submittedResumeId}`} className="button-primary">
-                Open report
-              </Link>
-            )}
-            <Link href="/dashboard" className="button-secondary">
-              Go to dashboard
-            </Link>
+          <div className="mt-7 flex flex-col justify-center gap-2 sm:flex-row">
+            {submittedResumeId && <Button asChild><Link href={`/dashboard/${submittedResumeId}`}>Open report</Link></Button>}
+            <Button asChild variant="outline"><Link href="/dashboard">Go to reports</Link></Button>
           </div>
-          <button type="button" onClick={resetForm} className="mt-5 text-sm font-medium text-muted-foreground hover:text-foreground">
-            Analyze another resume
-          </button>
-        </section>
+          <Button type="button" onClick={resetForm} variant="ghost" className="mt-4">Analyze another resume</Button>
+        </Card>
       ) : (
-        <section className="surface overflow-hidden">
-          <div className="border-b border-border p-6 sm:p-8">
-            <div className="flex items-start justify-between gap-6">
-              <div>
-                <label htmlFor="resume-file" className="font-semibold">Resume</label>
-                <p className="mt-1 text-sm text-muted-foreground">PDF format</p>
+        <Card className="mt-8 overflow-hidden">
+          <div className="grid lg:grid-cols-[0.85fr_1.15fr] lg:divide-x lg:divide-border">
+            <section className="p-5 sm:p-7" aria-labelledby="resume-label">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 id="resume-label" className="text-sm font-semibold">Resume</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">PDF, up to 5 MB</p>
+                </div>
+                {file && (
+                  <Button type="button" onClick={() => { setFile(null); setErrorMessage(null); }} variant="ghost" size="sm">
+                    <X />Remove
+                  </Button>
+                )}
               </div>
-              {file && (
-                <button type="button" onClick={() => setFile(null)} className="text-sm font-medium text-muted-foreground hover:text-foreground">
-                  Remove
-                </button>
-              )}
-            </div>
 
-            <input
-              ref={fileInputRef}
-              id="resume-file"
-              type="file"
-              accept="application/pdf,.pdf"
-              className="sr-only"
-              onChange={(event) => {
-                const selectedFile = event.target.files?.[0] ?? null;
-                setFile(selectedFile);
-                setErrorMessage(null);
-              }}
-            />
+              <input
+                ref={fileInputRef}
+                id="resume-file"
+                type="file"
+                accept="application/pdf,.pdf"
+                className="sr-only"
+                onChange={(event) => {
+                  selectFile(event.target.files?.[0] ?? null);
+                  event.target.value = "";
+                }}
+              />
 
-            <label
-              htmlFor="resume-file"
-              className="mt-4 flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 text-center transition-colors hover:border-blue-300 hover:bg-primary-soft"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-7 w-7 text-muted-foreground">
-                <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span className="mt-3 font-medium">{file ? file.name : "Choose your resume"}</span>
-              <span className="mt-1 text-sm text-muted-foreground">
-                {file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : "Select a PDF from your device"}
-              </span>
-            </label>
+              <label
+                htmlFor="resume-file"
+                onDragEnter={(event) => { event.preventDefault(); setIsDragging(true); }}
+                onDragOver={(event) => event.preventDefault()}
+                onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setIsDragging(false); }}
+                onDrop={handleDrop}
+                className={cn(
+                  "mt-5 flex min-h-72 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed px-5 text-center transition-colors",
+                  isDragging
+                    ? "border-brand bg-accent"
+                    : errorMessage && !file
+                      ? "border-danger/60 bg-danger-soft"
+                      : "border-input bg-muted/40 hover:border-muted-foreground hover:bg-muted",
+                )}
+              >
+                {file ? (
+                  <div className="w-full rounded-lg border border-border bg-card p-4 text-left shadow-xs">
+                    <div className="flex items-center gap-3">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-muted-foreground"><FileText className="size-5" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-foreground">{file.name}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB · PDF</span>
+                      </span>
+                      <Check className="size-4 text-success" />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <span className="grid size-11 place-items-center rounded-lg border border-border bg-card text-muted-foreground shadow-xs">
+                      <UploadCloud className="size-5" />
+                    </span>
+                    <span className="mt-4 text-sm font-medium">Drop your resume here</span>
+                    <span className="mt-1 text-sm text-muted-foreground">or click to browse your files</span>
+                  </>
+                )}
+              </label>
+            </section>
+
+            <section className="border-t border-border p-5 sm:p-7 lg:border-t-0" aria-labelledby="job-label">
+              <h2 id="job-label" className="text-sm font-semibold">Job description</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Paste the full description for the most relevant comparison.</p>
+              <Textarea
+                id="job-description"
+                value={jobDescription}
+                onChange={(event) => {
+                  setJobDescription(event.target.value);
+                  setErrorMessage(null);
+                }}
+                placeholder="Paste the job title, responsibilities, requirements, and preferred skills..."
+                className="mt-5 min-h-72 resize-y leading-6"
+              />
+              <p className="mt-2 text-right text-xs text-muted-foreground">{jobDescription.length.toLocaleString()} characters</p>
+            </section>
           </div>
 
-          <div className="p-6 sm:p-8">
-            <label htmlFor="job-description" className="font-semibold">Job description</label>
-            <p className="mt-1 text-sm text-muted-foreground">Paste the full description for the role.</p>
-            <textarea
-              id="job-description"
-              value={jobDescription}
-              onChange={(event) => {
-                setJobDescription(event.target.value);
-                setErrorMessage(null);
-              }}
-              placeholder="Paste the job description here..."
-              className="field mt-4 min-h-64 resize-y p-4 leading-7"
-            />
-          </div>
-
-          <div className="flex flex-col gap-4 border-t border-border bg-slate-50 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-            <div aria-live="polite" className="text-sm">
+          <div className="flex flex-col gap-4 border-t border-border bg-muted/50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+            <div aria-live="polite" className="min-w-0 text-sm">
               {errorMessage ? (
                 <p className="text-danger">{errorMessage}</p>
               ) : (
-                <p className="text-muted-foreground">Your files stay private to your account.</p>
+                <p className="flex items-center gap-2 text-muted-foreground"><LockKeyhole className="size-3.5" />Your file stays private to your account.</p>
               )}
             </div>
-            <button
+            <Button
               type="button"
               onClick={() => void handleSubmit()}
-              disabled={isLoading}
-              className="button-primary w-full sm:w-auto"
+              disabled={isLoading || !file || !jobDescription.trim()}
+              className="w-full sm:w-auto"
             >
-              {status === "uploading"
-                ? "Uploading..."
-                : status === "submitting"
-                  ? "Starting analysis..."
-                  : "Analyze resume"}
-            </button>
+              {isLoading && <LoaderCircle className="animate-spin" />}
+              {status === "uploading" ? "Uploading resume" : status === "submitting" ? "Starting analysis" : "Analyze resume"}
+            </Button>
           </div>
-        </section>
+        </Card>
       )}
     </main>
   );
